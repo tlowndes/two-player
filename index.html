@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Two-Player</title>
+<meta name="description" content="One question a day for two. Neither answer shows until you have both sent yours.">
+<meta name="theme-color" content="#FBF5EE">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='12' cy='16' r='9' fill='%23E8795E'/%3E%3Ccircle cx='21' cy='16' r='9' fill='%23F7DCD2' fill-opacity='.85'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#FBF5EE; --ink:#3A2B3B; --muted:#7D6A7B; --coral:#E8795E; --coral-d:#C9573D;
+    --blush:#F7DCD2; --sage:#DDE9D6; --card:#FFFFFF; --line:#EFE3D8; --field:#FFFCF9;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none !important}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font:400 16px/1.5 "DM Sans",system-ui,-apple-system,sans-serif;
+    min-height:100dvh; -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:440px;margin:0 auto;padding:28px 20px 120px}
+  h1,h2,h3,.q,.code,.ans-text{font-family:"Fraunces",Georgia,serif;font-weight:600;letter-spacing:-.01em;margin:0}
+  h1{font-size:40px;line-height:1.05}
+  h2{font-size:28px;line-height:1.15;margin-bottom:8px}
+  h3{font-size:22px;line-height:1.2;margin-bottom:6px}
+  p{margin:0}
+  .lede{color:var(--muted);margin-top:10px;font-size:17px}
+  .brand{display:flex;align-items:center;gap:10px;font-family:"Fraunces",Georgia,serif;font-weight:600;font-size:18px}
+  .dot{position:relative;width:34px;height:24px}
+  .dot::before,.dot::after{content:"";position:absolute;top:0;width:18px;height:18px;border-radius:50%}
+  .dot::before{left:0;background:var(--coral)}
+  .dot::after{left:12px;background:var(--blush);mix-blend-mode:multiply}
+  .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px}
+  .screen{animation:rise .4s cubic-bezier(.2,.7,.2,1) both}
+  @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  @media (prefers-reduced-motion:reduce){.screen{animation:none}}
+  .hero{margin:36px 0 40px}
+  .stack{display:grid;gap:12px}
+  .card{
+    background:var(--card); border-radius:24px; padding:22px;
+    box-shadow:0 1px 0 var(--line), 0 16px 36px -22px rgba(58,43,59,.35);
+  }
+  .card + .card{margin-top:14px}
+  .card.center{text-align:center}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    width:100%;min-height:52px;padding:14px 20px;border-radius:999px;
+    border:1.5px solid var(--ink);background:transparent;color:var(--ink);
+    font:600 16px/1 "DM Sans",system-ui,sans-serif;cursor:pointer;
+    transition:transform .15s ease, background .2s ease, opacity .2s ease;
+  }
+  .btn:active{transform:scale(.98)}
+  .btn:focus-visible,.back:focus-visible,.tabs button:focus-visible,.linkish:focus-visible,input:focus-visible,textarea:focus-visible{
+    outline:3px solid var(--coral); outline-offset:2px;
+  }
+  .btn.primary{background:var(--coral);border-color:var(--coral);color:#fff}
+  .btn.primary:hover{background:var(--coral-d);border-color:var(--coral-d)}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+  .back{
+    background:none;border:0;padding:6px 0;margin-bottom:12px;color:var(--muted);
+    font:500 15px/1 "DM Sans",system-ui,sans-serif;cursor:pointer;
+  }
+  label{display:block;font-weight:600;font-size:14px;margin:4px 0 8px}
+  input,textarea{
+    width:100%;font:400 17px/1.4 "DM Sans",system-ui,sans-serif;color:var(--ink);
+    background:var(--field);border:1.5px solid var(--line);border-radius:16px;padding:14px 16px;
+    -webkit-appearance:none;appearance:none;
+  }
+  input::placeholder,textarea::placeholder{color:#B5A4B2}
+  textarea{min-height:120px;resize:vertical}
+  form .btn{margin-top:16px}
+  form label + input,form label + textarea{margin-bottom:16px}
+  input.code-input{font-family:"Fraunces",Georgia,serif;font-size:26px;letter-spacing:.18em;text-transform:uppercase;text-align:center}
+  .err{color:var(--coral-d);font-size:14px;min-height:20px;margin-top:10px}
+  .hint{color:var(--muted);font-size:14px}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:8px}
+  .count{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+  .meta{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;color:var(--muted);font-size:14px}
+  .pill{background:var(--sage);color:#3F5A3A;border-radius:999px;padding:6px 12px;font-weight:600;font-size:13px;letter-spacing:.06em}
+  .eyebrow{color:var(--coral-d);font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase}
+  .eyebrow.center{text-align:center;margin-bottom:12px}
+  .question{
+    background:linear-gradient(160deg,#fff 0%,#FCEBE3 100%); padding:28px 24px 30px;
+  }
+  .q{font-size:30px;line-height:1.18;margin-top:10px}
+  #v-compose,#v-wait,#v-reveal{margin-top:14px}
+  .wait{background:var(--card)}
+  .mine{margin-top:18px;padding-top:16px;border-top:1px dashed var(--line)}
+  .mine p:last-child{font-size:17px;white-space:pre-wrap;margin-top:6px}
+  .sealed{margin-top:4px;color:var(--muted);font-size:15px}
+  .pair{display:grid;gap:14px}
+  @media (min-width:560px){.pair{grid-template-columns:1fr 1fr}}
+  .ans{margin:0 !important;padding:20px}
+  .ans .who{font-weight:600;font-size:13px;color:var(--muted);letter-spacing:.04em}
+  .ans .ans-text{font-size:20px;line-height:1.35;margin-top:8px;white-space:pre-wrap;font-weight:500}
+  .ans.theirs{background:var(--sage)}
+  .ans.mine-card{background:var(--blush)}
+  .code{font-size:46px;letter-spacing:.14em;background:var(--blush);border-radius:18px;padding:16px 10px 14px;margin:14px 0 16px;color:var(--ink);text-transform:uppercase}
+  .past-item .date{color:var(--coral-d);font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
+  .past-item .q-small{font-family:"Fraunces",Georgia,serif;font-size:21px;line-height:1.25;margin:6px 0 14px}
+  .past-item .pair{gap:10px}
+  .past-item .ans{padding:16px}
+  .past-item .ans .ans-text{font-size:17px}
+  .tabs{
+    position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));
+    display:flex;gap:4px;padding:5px;background:#fff;border-radius:999px;
+    box-shadow:0 10px 30px -10px rgba(58,43,59,.45), 0 0 0 1px var(--line);
+  }
+  .tabs button{
+    border:0;background:transparent;color:var(--muted);font:600 15px/1 "DM Sans",system-ui,sans-serif;
+    padding:12px 22px;border-radius:999px;cursor:pointer;min-width:110px;
+  }
+  .tabs button[aria-pressed="true"]{background:var(--ink);color:#fff}
+  .foot{text-align:center;margin-top:28px}
+  .linkish{background:none;border:0;color:var(--muted);font:500 14px/1 "DM Sans",system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:8px}
+  .toast{
+    position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:5;
+    background:var(--ink);color:#fff;border-radius:999px;padding:12px 18px;font-size:14px;
+    max-width:calc(100% - 32px);box-shadow:0 10px 24px -12px rgba(0,0,0,.5);
+  }
+  .notice{border:1.5px dashed #E7C9BB;background:#FFF8F4;color:var(--ink);font-size:15px;margin-bottom:16px}
+  .empty{color:var(--muted);text-align:center;padding:40px 12px}
+</style>
+</head>
+<body>
+<main class="wrap">
+
+  <header class="top">
+    <div class="brand"><span class="dot" aria-hidden="true"></span>Two-Player</div>
+  </header>
+
+  <p class="card notice" id="offline" role="status" hidden>Can't reach your shared room. Check your connection, then reload.</p>
+
+  <!-- Home -->
+  <section id="s-home" class="screen" hidden>
+    <div class="hero">
+      <h1>One question a day.</h1>
+      <p class="lede">You both answer. Neither answer shows until you're both in. No peeking.</p>
+    </div>
+    <div class="stack">
+      <button class="btn primary" type="button" data-go="create">Start a room</button>
+      <button class="btn" type="button" data-go="join">I've got a code</button>
+    </div>
+  </section>
+
+  <!-- Create -->
+  <section id="s-create" class="screen" hidden>
+    <button class="back" type="button" data-go="home">← Back</button>
+    <h2>Start a room</h2>
+    <p class="lede">Pop your first name in and we'll make you a code to send your partner.</p>
+    <form class="card" id="form-create" novalidate>
+      <label for="name">Your first name</label>
+      <input id="name" name="name" autocomplete="given-name" maxlength="20" placeholder="e.g. Alex">
+      <p class="err" id="err-create" role="alert"></p>
+      <button class="btn primary" type="submit" id="btn-create">Create room</button>
+    </form>
+  </section>
+
+  <!-- Share code -->
+  <section id="s-share" class="screen" hidden>
+    <h2>Room ready</h2>
+    <p class="lede">Send this code to your partner. They'll enter it on their phone.</p>
+    <div class="card center">
+      <p class="eyebrow">Your room code</p>
+      <div class="code" id="share-code" aria-label="Room code">------</div>
+      <button class="btn" type="button" id="copy-code">Copy code</button>
+      <p class="hint" id="copy-note" aria-live="polite" style="margin-top:10px"></p>
+    </div>
+    <div class="stack" style="margin-top:16px">
+      <button class="btn primary" type="button" id="share-continue">Go to today's question</button>
+    </div>
+  </section>
+
+  <!-- Join -->
+  <section id="s-join" class="screen" hidden>
+    <button class="back" type="button" data-go="home">← Back</button>
+    <h2>Join a room</h2>
+    <p class="lede">Type the code your partner sent you, plus your first name.</p>
+    <form class="card" id="form-join" novalidate>
+      <label for="code">Room code</label>
+      <input id="code" class="code-input" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABC234">
+      <label for="name2">Your first name</label>
+      <input id="name2" name="name2" maxlength="20" autocomplete="given-name" placeholder="e.g. Sam">
+      <p class="err" id="err-join" role="alert"></p>
+      <button class="btn primary" type="submit" id="btn-join">Join</button>
+    </form>
+  </section>
+
+  <!-- Today -->
+  <section id="s-today" class="screen" hidden>
+    <div class="meta">
+      <span id="today-date"></span>
+      <span class="pill" id="today-code"></span>
+    </div>
+
+    <article class="card question">
+      <p class="eyebrow" id="q-kind">Light one</p>
+      <h2 class="q" id="q-text"></h2>
+    </article>
+
+    <div id="v-compose">
+      <form class="card" id="form-answer" novalidate>
+        <label for="answer" id="answer-label">Your answer</label>
+        <textarea id="answer" rows="4" maxlength="500" placeholder="Be honest, be silly, be brief…"></textarea>
+        <div class="row">
+          <span class="hint" id="partner-hint"></span>
+          <span class="count" id="count">0/500</span>
+        </div>
+        <button class="btn primary" id="send" type="submit" disabled>Send my answer</button>
+        <p class="hint" style="margin-top:12px;text-align:center">Sealed until you're both in.</p>
+      </form>
+    </div>
+
+    <div id="v-wait" class="card wait" hidden>
+      <p class="eyebrow">Sent</p>
+      <h3 id="wait-title" style="margin-top:8px"></h3>
+      <p class="sealed" id="wait-sub"></p>
+      <div class="mine">
+        <p class="eyebrow">Your answer</p>
+        <p id="my-answer"></p>
+      </div>
+    </div>
+
+    <div id="v-reveal" hidden>
+      <p class="eyebrow center" style="margin-top:20px">You're both in</p>
+      <div class="pair">
+        <div class="card ans mine-card">
+          <p class="who" id="rv-name-me"></p>
+          <p class="ans-text" id="rv-me"></p>
+        </div>
+        <div class="card ans theirs">
+          <p class="who" id="rv-name-them"></p>
+          <p class="ans-text" id="rv-them"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="foot">
+      <button class="linkish" type="button" id="btn-leave">Leave room on this device</button>
+    </div>
+  </section>
+
+  <!-- Past -->
+  <section id="s-past" class="screen" hidden>
+    <h2>Past questions</h2>
+    <p class="lede">Only questions you've both answered show up here.</p>
+    <div id="past-list" class="stack" style="margin-top:20px"></div>
+    <p class="empty" id="past-empty">Nothing yet. Answers land here once you've both been through a question.</p>
+  </section>
+
+</main>
+
+<nav class="tabs" id="tabs" role="tablist" aria-label="Sections" hidden>
+  <button type="button" data-tab="today" aria-pressed="true">Today</button>
+  <button type="button" data-tab="past" aria-pressed="false">Past</button>
+</nav>
+
+<p class="toast" id="toast" role="status" aria-live="polite" hidden></p>
+
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script>
+(() => {
+  const KEY = 'twoplayer:room:v1';
+  const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const $ = id => document.getElementById(id);
+
+  // ---------- Curated questions (75 light, 25 deeper) ----------
+  const LIGHT = [
+    "What's a snack you'd fight someone for?",
+    "If we had a free Saturday with no plans, what would you want to do?",
+    "What's the most ridiculous thing you believed as a kid?",
+    "Which fictional home would you most like to live in?",
+    "What's a song that always cheers you up?",
+    "Would you rather always be ten minutes early or five minutes late?",
+    "What's your ideal breakfast, no judgement?",
+    "Which film could you watch every week forever?",
+    "If you could have any animal as a pet for a day, what would it be?",
+    "What's the best holiday we've ever had, in your opinion?",
+    "What's a small thing I do that makes you smile?",
+    "Which superpower would be most useful on a wet Tuesday?",
+    "What's your go-to comfort meal?",
+    "If we swapped jobs for a day, what would you make me do?",
+    "What's a smell that takes you straight back to childhood?",
+    "Which famous person would you most want to be stuck in a lift with?",
+    "What's the most useless talent you have?",
+    "Pick a dessert to share tonight. What is it?",
+    "What's a place you'd happily drive to for the day?",
+    "Which decade's fashion would you wear without irony?",
+    "What's your take on the perfect cup of tea?",
+    "If our relationship were a sitcom, what would the theme tune be?",
+    "What's a board game you could happily play all night?",
+    "Where in the world would you eat your dream dinner?",
+    "What's one phrase you'd like printed on a mug for me?",
+    "Which cartoon character are you most like this week?",
+    "What's the best gift you've ever been given?",
+    "If you could learn one skill instantly, what would it be?",
+    "What's your guilty pleasure TV show?",
+    "What's the funniest thing that happened to you this month?",
+    "What would your perfect pub order be?",
+    "Which book would you make everyone read?",
+    "What's a sound you find oddly satisfying?",
+    "Would you rather live by the sea or in the hills?",
+    "What's your most-used emoji, honestly?",
+    "If you had to wear one colour for a year, which would it be?",
+    "What's a snack you think is criminally underrated?",
+    "Which famous painting would you hang on our wall?",
+    "What's the silliest thing you're proud of?",
+    "If we got a dog tomorrow, what would you name it?",
+    "What's a tiny luxury you'd buy yourself this week?",
+    "What's the best song you can belt out without embarrassing yourself?",
+    "Which weather would you pick for our perfect day?",
+    "What's a recipe you'd love me to cook for you?",
+    "Which of your talents do people never notice?",
+    "What's the best city you've ever walked around?",
+    "If you could relive one ordinary day, which would it be?",
+    "Which fictional character would make the best houseguest?",
+    "What's something you've been meaning to try?",
+    "What would you do with a surprise hour to yourself?",
+    "Which chapter of your life would you put on a mixtape?",
+    "What's the best advice you've ever been given?",
+    "What's a film you've seen so often you could recite it?",
+    "If we built a theme park, which ride would we start with?",
+    "What's the most adventurous thing on your list?",
+    "What do you think I'd order from any takeaway menu?",
+    "Which fruit best describes your personality?",
+    "What's your favourite way to spend a rainy afternoon?",
+    "Which historical figure would you most like to have dinner with?",
+    "What's a hobby you'd love to be properly good at?",
+    "What's the best thing you learned this year?",
+    "Which season do you feel most like?",
+    "What's a memory of us that always makes you laugh?",
+    "What would your bedroom sign say if it could talk?",
+    "What's your favourite word?",
+    "Which app do you open most, and why?",
+    "What's the most fun place we've been together?",
+    "If you could redesign one everyday object, what would it be?",
+    "What's something you want to do more of next year?",
+    "What's the funniest nickname you've ever had?",
+    "What's a sandwich you'd happily eat every day?",
+    "What's the best thing you've ever cooked, even by accident?",
+    "If you were a kitchen utensil, which would you be?",
+    "What's the next thing you'd like to learn about me?",
+    "Which of your friends would be the best at a pub quiz?"
+  ];
+
+  const DEEP = [
+    "What's something you're quietly proud of this year that you haven't told me?",
+    "When do you feel most like yourself?",
+    "What's a fear you've outgrown?",
+    "What do you need from me more often?",
+    "What's a moment this year when you felt really seen?",
+    "What's one thing you'd like us to do together more?",
+    "What's a worry you've been carrying lately?",
+    "What's a value you'd want our home to be built on?",
+    "How do you like to be comforted when things go wrong?",
+    "What's something you've changed your mind about recently?",
+    "What do you hope our life looks like in five years?",
+    "What's a compliment you still remember?",
+    "When did you last feel properly proud of me?",
+    "What's a small kindness someone showed you that stuck?",
+    "What's one thing you wish I understood about your working life?",
+    "What does a good day look like for you right now?",
+    "What's a habit you'd like us to build together?",
+    "Where do you feel most at home?",
+    "What's a dream you haven't said out loud yet?",
+    "What's the bravest thing you've done this year?",
+    "How would you like to celebrate the next big milestone?",
+    "What's a rule you'd like us to keep forever?",
+    "What's something you're looking forward to right now?",
+    "What's a question you wish I'd ask more often?",
+    "What made you fall for your favourite place?"
+  ];
+
+  // ---------- Helpers ----------
+  const todayKey = (d = new Date()) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  const dayNum = key => {
+    const [y, m, d] = key.split('-').map(Number);
+    return Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+  };
+
+  const hashStr = s => {
+    let h = 2166136261;
+    for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  };
+
+  const mulberry = seed => () => {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+
+  const shuffle = (arr, rnd) => {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+
+  // Same room + same date = same question on both phones.
+  // Every 7th day is a deeper one.
+  const questionFor = (code, key) => {
+    const seed = hashStr(code);
+    const light = shuffle(LIGHT, mulberry(seed));
+    const deep = shuffle(DEEP, mulberry(seed ^ 0x9E3779B9));
+    const n = dayNum(key);
+    if (n % 7 === 6) {
+      return { text: deep[Math.floor((n + 1) / 7) % deep.length], deep: true };
+    }
+    const idx = n - Math.floor((n + 1) / 7);
+    return { text: light[((idx % light.length) + light.length) % light.length], deep: false };
+  };
+
+  const makeCode = () => {
+    let s = '';
+    const bytes = crypto.getRandomValues(new Uint8Array(6));
+    for (const b of bytes) s += CODE_CHARS[b % CODE_CHARS.length];
+    return s;
+  };
+
+  const niceDate = key => {
+    const [y, m, d] = key.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+  };
+
+  const toast = msg => {
+    const t = $('toast');
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { t.hidden = true; }, 3200);
+  };
+
+  // ---------- Storage (this device only) ----------
+  const loadRoom = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } };
+  const saveRoom = r => { try { localStorage.setItem(KEY, JSON.stringify(r)); } catch {} };
+  const clearRoom = () => { try { localStorage.removeItem(KEY); } catch {} };
+
+  // ---------- Shared data (Firestore) ----------
+  let dbRef = null;
+  const getDb = async () => {
+    if (dbRef) return dbRef;
+    if (!window.firebase || !window.FIREBASE_CONFIG) throw new Error('offline');
+    firebase.initializeApp(window.FIREBASE_CONFIG);
+    dbRef = firebase.firestore();
+    if (window.FIRESTORE_EMULATOR) dbRef.useEmulator(...window.FIRESTORE_EMULATOR);
+    return dbRef;
+  };
+
+  // ---------- State ----------
+  let room = null;               // { code, slot: 'a'|'b' }
+  let names = { a: '', b: '' };
+  let answers = [];
+  let gotData = false;
+  let unsubRoom = null, unsubAnswers = null;
+  let currentTab = 'today';
+
+  const views = { home: 's-home', create: 's-create', share: 's-share', join: 's-join', today: 's-today', past: 's-past' };
+
+  const show = name => {
+    for (const [k, id] of Object.entries(views)) $(id).hidden = k !== name;
+    const inRoom = name === 'today' || name === 'past';
+    $('tabs').hidden = !inRoom;
+    if (inRoom) currentTab = name;
+    $('tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === name)));
+    window.scrollTo(0, 0);
+  };
+
+  const showOffline = on => { $('offline').hidden = !on; };
+
+  const stopSync = () => {
+    if (typeof unsubRoom === 'function') unsubRoom();
+    if (typeof unsubAnswers === 'function') unsubAnswers();
+    unsubRoom = unsubAnswers = null;
+  };
+
+  const startSync = () => {
+    stopSync();
+    gotData = false;
+    const code = room.code;
+    getDb().then(d => {
+      if (!room || room.code !== code) return;
+      showOffline(false);
+      unsubRoom = d.doc('rooms/' + code).onSnapshot(s => {
+        if (!s.exists) return;
+        const x = s.data();
+        names = { a: x.nameA || '', b: x.nameB || '' };
+        render();
+      }, () => showOffline(true));
+      unsubAnswers = d.collection('rooms/' + code + '/answers').onSnapshot(s => {
+        gotData = true;
+        answers = s.docs.map(x => x.data());
+        render();
+        if (currentTab === 'past') renderPast();
+      }, () => showOffline(true));
+      setTimeout(() => { if (!gotData && room && room.code === code) toast("Still connecting. Your answers will sync once we're through."); }, 10000);
+    }).catch(() => showOffline(true));
+  };
+
+  const render = () => {
+    if (!room) return;
+    const key = todayKey();
+    const q = questionFor(room.code, key);
+    const mySlot = room.slot, theirSlot = mySlot === 'a' ? 'b' : 'a';
+    const myName = names[mySlot] || 'You';
+    const partnerName = names[theirSlot] || 'your partner';
+    const hasPartner = !!names[theirSlot];
+    const mine = answers.find(a => a.date === key && a.slot === mySlot);
+    const theirs = answers.find(a => a.date === key && a.slot === theirSlot);
+
+    $('today-date').textContent = niceDate(key);
+    $('today-code').textContent = 'Code ' + room.code;
+    $('q-text').textContent = q.text;
+    $('q-kind').textContent = q.deep ? 'A deeper one' : 'Light one';
+
+    $('v-compose').hidden = !!mine;
+    $('v-wait').hidden = !(mine && !theirs);
+    $('v-reveal').hidden = !(mine && theirs);
+
+    if (!mine) {
+      $('partner-hint').textContent = hasPartner
+        ? `Answering as ${myName}`
+        : `${partnerName} hasn't joined yet. Send them the code.`;
+      $('answer-label').textContent = `Your answer, ${myName}`;
+    }
+
+    if (mine && !theirs) {
+      $('wait-title').textContent = hasPartner ? `Sealed. ${partnerName} hasn't answered yet.` : 'Waiting for your partner to join.';
+      $('wait-sub').textContent = hasPartner
+        ? "You'll both see each other's answers as soon as they're in."
+        : `Send them the room code ${room.code} to get started.`;
+      $('my-answer').textContent = mine.text;
+    }
+
+    if (mine && theirs) {
+      $('rv-name-me').textContent = `${myName} (you)`;
+      $('rv-me').textContent = mine.text;
+      $('rv-name-them').textContent = partnerName;
+      $('rv-them').textContent = theirs.text;
+    }
+  };
+
+  const renderPast = () => {
+    if (!room) return;
+    const today = todayKey();
+    const byDate = {};
+    for (const a of answers) (byDate[a.date] ||= {})[a.slot] = a;
+    const keys = Object.keys(byDate)
+      .filter(k => k < today && byDate[k].a && byDate[k].b)
+      .sort().reverse()
+      .slice(0, 60);
+
+    const list = $('past-list');
+    list.textContent = '';
+    for (const k of keys) {
+      const pair = byDate[k];
+      const q = questionFor(room.code, k);
+      const item = document.createElement('article');
+      item.className = 'card past-item';
+
+      const date = document.createElement('p');
+      date.className = 'date';
+      date.textContent = niceDate(k);
+
+      const qq = document.createElement('p');
+      qq.className = 'q-small';
+      qq.textContent = q.text;
+
+      const grid = document.createElement('div');
+      grid.className = 'pair';
+      for (const slot of ['a', 'b']) {
+        const a = pair[slot];
+        const box = document.createElement('div');
+        box.className = 'card ans ' + (slot === room.slot ? 'mine-card' : 'theirs');
+        const who = document.createElement('p');
+        who.className = 'who';
+        who.textContent = slot === room.slot ? `${names[slot] || 'You'} (you)` : (names[slot] || a.name || 'Partner');
+        const txt = document.createElement('p');
+        txt.className = 'ans-text';
+        txt.textContent = a.text;
+        box.append(who, txt);
+        grid.append(box);
+      }
+      item.append(date, qq, grid);
+      list.append(item);
+    }
+    $('past-empty').hidden = keys.length > 0;
+  };
+
+  // ---------- Actions ----------
+  const enterRoom = (code, slot, nameA, nameB) => {
+    room = { code, slot };
+    names = { a: nameA || '', b: nameB || '' };
+    saveRoom(room);
+    startSync();
+    show('today');
+    render();
+  };
+
+  // Home / nav
+  document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {
+    show(b.dataset.go);
+    if (b.dataset.go === 'create') $('name').focus();
+    if (b.dataset.go === 'join') $('code').focus();
+  }));
+
+  // Create
+  $('form-create').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = $('name').value.trim();
+    $('err-create').textContent = '';
+    if (!name) { $('err-create').textContent = 'Pop your first name in first.'; return; }
+    const btn = $('btn-create');
+    btn.disabled = true;
+    try {
+      const d = await getDb();
+      const code = makeCode();
+      await d.doc('rooms/' + code).set({ code, nameA: name, nameB: '', created: Date.now() });
+      room = { code, slot: 'a' };
+      names = { a: name, b: '' };
+      saveRoom(room);
+      $('share-code').textContent = code;
+      show('share');
+      startSync();
+    } catch {
+      $('err-create').textContent = "Couldn't make the room. Check your connection and try again.";
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('copy-code').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(room.code);
+      $('copy-note').textContent = 'Copied. Go on, send it.';
+    } catch {
+      $('copy-note').textContent = 'Press and hold the code to copy it.';
+    }
+  });
+
+  $('share-continue').addEventListener('click', () => { show('today'); render(); });
+
+  // Join
+  $('form-join').addEventListener('submit', async e => {
+    e.preventDefault();
+    const code = $('code').value.toUpperCase().replace(/\s/g, '');
+    const name = $('name2').value.trim();
+    $('err-join').textContent = '';
+    if (code.length !== 6) { $('err-join').textContent = 'Room codes are 6 characters.'; return; }
+    if (!name) { $('err-join').textContent = 'Add your first name too.'; return; }
+    const btn = $('btn-join');
+    btn.disabled = true;
+    try {
+      const d = await getDb();
+      const ref = d.doc('rooms/' + code);
+      const snap = await ref.get();
+      if (!snap.exists) { $('err-join').textContent = 'No room with that code. Check it and try again.'; return; }
+      const data = snap.data();
+      let slot;
+      if (name === data.nameA) slot = 'a';
+      else if (data.nameB && name === data.nameB) slot = 'b';
+      else if (!data.nameB) { await ref.update({ nameB: name }); slot = 'b'; }
+      else { $('err-join').textContent = 'That room already has two people in it.'; return; }
+      const nameA = data.nameA, nameB = slot === 'b' ? name : data.nameB;
+      $('code').value = ''; $('name2').value = '';
+      enterRoom(code, slot, nameA, nameB);
+    } catch {
+      $('err-join').textContent = "Couldn't join just now. Check your connection and try again.";
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // Answer
+  const answerEl = $('answer');
+  const syncAnswerUI = () => {
+    const len = answerEl.value.length;
+    $('count').textContent = `${len}/500`;
+    $('send').disabled = !answerEl.value.trim();
+  };
+  answerEl.addEventListener('input', syncAnswerUI);
+  syncAnswerUI();
+
+  $('form-answer').addEventListener('submit', async e => {
+    e.preventDefault();
+    const text = answerEl.value.trim();
+    if (!text || !room) return;
+    const btn = $('send');
+    btn.disabled = true;
+    btn.textContent = 'Sending…';
+    try {
+      const d = await getDb();
+      const key = todayKey();
+      await d.doc(`rooms/${room.code}/answers/${key}-${room.slot}`).set({
+        date: key, slot: room.slot, name: names[room.slot] || '', text, at: Date.now()
+      });
+      answerEl.value = '';
+      syncAnswerUI();
+    } catch {
+      toast("Couldn't send that. Your words are still here, so try again.");
+    } finally {
+      btn.textContent = 'Send my answer';
+      syncAnswerUI();
+    }
+  });
+
+  // Tabs
+  $('tabs').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    const t = b.dataset.tab;
+    show(t);
+    if (t === 'past') renderPast(); else render();
+  }));
+
+  // Leave (two taps, no dialogs)
+  let leaveArmed = false, leaveTimer = null;
+  $('btn-leave').addEventListener('click', () => {
+    const btn = $('btn-leave');
+    if (!leaveArmed) {
+      leaveArmed = true;
+      btn.textContent = 'Tap again to leave';
+      clearTimeout(leaveTimer);
+      leaveTimer = setTimeout(() => { leaveArmed = false; btn.textContent = 'Leave room on this device'; }, 4000);
+      return;
+    }
+    clearTimeout(leaveTimer);
+    leaveArmed = false;
+    btn.textContent = 'Leave room on this device';
+    stopSync();
+    clearRoom();
+    room = null; answers = []; names = { a: '', b: '' };
+    show('home');
+  });
+
+  // ---------- Boot ----------
+  const saved = loadRoom();
+  if (saved && saved.code && (saved.slot === 'a' || saved.slot === 'b')) {
+    room = saved;
+    startSync();
+    show('today');
+    render();
+  } else {
+    show('home');
+  }
+})();
+</script>
+
+</body>
+</html>
