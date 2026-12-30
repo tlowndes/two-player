@@ -1,24 +1,53 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // A room can only be opened by someone who knows its code. Rooms can't be listed.
+    // Remembers which room each signed-in person is in. Private to them.
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // A room holds two people. Rooms can't be listed, and a full one is closed to everyone else.
     match /rooms/{code} {
-      allow get: if true;
-      allow create: if code.matches('^[A-HJ-NP-Z2-9]{6}$')
-        && request.resource.data.keys().hasOnly(['code', 'nameA', 'nameB', 'created'])
+      allow get: if request.auth != null
+        && (resource == null || resource.data.uidB == ''
+            || request.auth.uid in [resource.data.uidA, resource.data.uidB]);
+      allow create: if request.auth != null
+        && code.matches('^[A-HJ-NP-Z2-9]{6}$')
+        && request.resource.data.keys().hasOnly(['code', 'uidA', 'nameA', 'uidB', 'nameB', 'created'])
+        && request.resource.data.uidA == request.auth.uid
         && request.resource.data.nameA is string && request.resource.data.nameA.size() <= 20
-        && request.resource.data.nameB == '';
+        && request.resource.data.uidB == '' && request.resource.data.nameB == '';
       // The only change allowed is the second person joining, once.
-      allow update: if resource.data.nameB == ''
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nameB'])
+      allow update: if request.auth != null
+        && resource.data.uidB == '' && resource.data.uidA != request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uidB', 'nameB'])
+        && request.resource.data.uidB == request.auth.uid
         && request.resource.data.nameB is string && request.resource.data.nameB.size() <= 20;
 
       // Answers can be written once, never edited or deleted.
       match /answers/{answerId} {
-        allow read: if true;
-        allow create: if exists(/databases/$(database)/documents/rooms/$(code))
-          && request.resource.data.keys().hasOnly(['date', 'slot', 'name', 'text', 'at'])
-          && request.resource.data.slot in ['a', 'b']
+        function room() {
+          return get(/databases/$(database)/documents/rooms/$(code)).data;
+        }
+        function member() {
+          return request.auth != null && request.auth.uid in [room().uidA, room().uidB];
+        }
+        function mySlot() {
+          return room().uidA == request.auth.uid ? 'a' : 'b';
+        }
+        function myAnswerId() {
+          return answerId[0:10] + '-' + mySlot();
+        }
+
+        allow list: if request.auth != null && resource.data.uid == request.auth.uid;
+        // Sealed: your partner's answer for a day is readable only after yours is saved.
+        allow get: if member()
+          && (answerId == myAnswerId()
+              || exists(/databases/$(database)/documents/rooms/$(code)/answers/$(myAnswerId())));
+        allow create: if member()
+          && request.resource.data.keys().hasOnly(['uid', 'date', 'slot', 'name', 'text', 'at'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.slot == mySlot()
           && answerId == request.resource.data.date + '-' + request.resource.data.slot
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500;

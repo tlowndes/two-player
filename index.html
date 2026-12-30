@@ -136,6 +136,18 @@
 
   <p class="card notice" id="offline" role="status" hidden>Can't reach your shared room. Check your connection, then reload.</p>
 
+  <!-- Sign in -->
+  <section id="s-signin" class="screen" hidden>
+    <div class="hero">
+      <h1>One question a day.</h1>
+      <p class="lede">You both answer. Neither answer shows until you're both in. No peeking.</p>
+    </div>
+    <div class="stack">
+      <button class="btn primary" type="button" id="btn-signin">Sign in with Google</button>
+      <p class="err" id="err-signin" role="alert"></p>
+    </div>
+  </section>
+
   <!-- Home -->
   <section id="s-home" class="screen" hidden>
     <div class="hero">
@@ -145,6 +157,10 @@
     <div class="stack">
       <button class="btn primary" type="button" data-go="create">Start a room</button>
       <button class="btn" type="button" data-go="join">I've got a code</button>
+    </div>
+    <div class="foot">
+      <p class="hint" id="who-am-i"></p>
+      <button class="linkish" type="button" data-signout>Sign out</button>
     </div>
   </section>
 
@@ -241,7 +257,8 @@
     </div>
 
     <div class="foot">
-      <button class="linkish" type="button" id="btn-leave">Leave room on this device</button>
+      <button class="linkish" type="button" id="btn-leave">Leave room</button>
+      <button class="linkish" type="button" data-signout>Sign out</button>
     </div>
   </section>
 
@@ -263,11 +280,11 @@
 <p class="toast" id="toast" role="status" aria-live="polite" hidden></p>
 
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-compat.js"></script>
 <script src="config.js"></script>
 <script>
 (() => {
-  const KEY = 'twoplayer:room:v1';
   const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const $ = id => document.getElementById(id);
 
@@ -443,31 +460,27 @@
     toast._t = setTimeout(() => { t.hidden = true; }, 3200);
   };
 
-  // ---------- Storage (this device only) ----------
-  const loadRoom = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } };
-  const saveRoom = r => { try { localStorage.setItem(KEY, JSON.stringify(r)); } catch {} };
-  const clearRoom = () => { try { localStorage.removeItem(KEY); } catch {} };
-
-  // ---------- Shared data (Firestore) ----------
-  let dbRef = null;
-  const getDb = async () => {
-    if (dbRef) return dbRef;
-    if (!window.firebase || !window.FIREBASE_CONFIG) throw new Error('offline');
+  // ---------- Sign-in and shared data (Firebase) ----------
+  let auth = null, db = null;
+  if (window.firebase && window.FIREBASE_CONFIG) {
     firebase.initializeApp(window.FIREBASE_CONFIG);
-    dbRef = firebase.firestore();
-    if (window.FIRESTORE_EMULATOR) dbRef.useEmulator(...window.FIRESTORE_EMULATOR);
-    return dbRef;
-  };
+    auth = firebase.auth();
+    db = firebase.firestore();
+    if (window.FIRESTORE_EMULATOR) db.useEmulator(...window.FIRESTORE_EMULATOR);
+    if (window.AUTH_EMULATOR) auth.useEmulator(window.AUTH_EMULATOR);
+  }
 
   // ---------- State ----------
+  let user = null;
   let room = null;               // { code, slot: 'a'|'b' }
   let names = { a: '', b: '' };
-  let answers = [];
-  let gotData = false;
-  let unsubRoom = null, unsubAnswers = null;
+  let mineAll = [];              // my answers, every day
+  let theirs = {};               // partner's answers by date (readable only once mine is in)
+  let unsubs = [];
+  let partnerSub = null;         // { date, stop }
   let currentTab = 'today';
 
-  const views = { home: 's-home', create: 's-create', share: 's-share', join: 's-join', today: 's-today', past: 's-past' };
+  const views = { signin: 's-signin', home: 's-home', create: 's-create', share: 's-share', join: 's-join', today: 's-today', past: 's-past' };
 
   const show = name => {
     for (const [k, id] of Object.entries(views)) $(id).hidden = k !== name;
@@ -481,32 +494,57 @@
   const showOffline = on => { $('offline').hidden = !on; };
 
   const stopSync = () => {
-    if (typeof unsubRoom === 'function') unsubRoom();
-    if (typeof unsubAnswers === 'function') unsubAnswers();
-    unsubRoom = unsubAnswers = null;
+    unsubs.forEach(stop => stop());
+    unsubs = [];
+    if (partnerSub) partnerSub.stop();
+    partnerSub = null;
+    mineAll = []; theirs = {};
+  };
+
+  const answerRef = (date, slot) => db.doc(`rooms/${room.code}/answers/${date}-${slot}`);
+  const otherSlot = () => room.slot === 'a' ? 'b' : 'a';
+
+  // The database only lets me read their answer once mine has been saved.
+  const watchPartner = date => {
+    if (partnerSub && partnerSub.date === date) return;
+    if (partnerSub) partnerSub.stop();
+    const sub = { date, stop: () => {} };
+    partnerSub = sub;
+    sub.stop = answerRef(date, otherSlot()).onSnapshot(s => {
+      if (!s.exists) return;
+      theirs[date] = s.data();
+      render();
+    }, () => { if (partnerSub === sub) partnerSub = null; showOffline(true); });
   };
 
   const startSync = () => {
     stopSync();
-    gotData = false;
-    const code = room.code;
-    getDb().then(d => {
+    showOffline(false);
+    unsubs.push(db.doc('rooms/' + room.code).onSnapshot(s => {
+      if (!s.exists) return;
+      const x = s.data();
+      names = { a: x.nameA || '', b: x.nameB || '' };
+      render();
+    }, () => showOffline(true)));
+    unsubs.push(db.collection(`rooms/${room.code}/answers`).where('uid', '==', user.uid)
+      .onSnapshot({ includeMetadataChanges: true }, s => {
+        mineAll = s.docs.map(x => ({ ...x.data(), saving: x.metadata.hasPendingWrites }));
+        render();
+        if (currentTab === 'past') loadPast();
+      }, () => showOffline(true)));
+  };
+
+  const loadPast = async () => {
+    renderPast();
+    const today = todayKey(), code = room.code;
+    const missing = mineAll.filter(a => a.date < today && !theirs[a.date])
+      .sort((x, y) => y.date.localeCompare(x.date)).slice(0, 60);
+    try {
+      const snaps = await Promise.all(missing.map(a => answerRef(a.date, otherSlot()).get()));
       if (!room || room.code !== code) return;
-      showOffline(false);
-      unsubRoom = d.doc('rooms/' + code).onSnapshot(s => {
-        if (!s.exists) return;
-        const x = s.data();
-        names = { a: x.nameA || '', b: x.nameB || '' };
-        render();
-      }, () => showOffline(true));
-      unsubAnswers = d.collection('rooms/' + code + '/answers').onSnapshot(s => {
-        gotData = true;
-        answers = s.docs.map(x => x.data());
-        render();
-        if (currentTab === 'past') renderPast();
-      }, () => showOffline(true));
-      setTimeout(() => { if (!gotData && room && room.code === code) toast("Still connecting. Your answers will sync once we're through."); }, 10000);
-    }).catch(() => showOffline(true));
+      snaps.forEach((s, i) => { if (s.exists) theirs[missing[i].date] = s.data(); });
+      renderPast();
+    } catch { toast("Couldn't load older answers. Try again in a moment."); }
   };
 
   const render = () => {
@@ -517,8 +555,9 @@
     const myName = names[mySlot] || 'You';
     const partnerName = names[theirSlot] || 'your partner';
     const hasPartner = !!names[theirSlot];
-    const mine = answers.find(a => a.date === key && a.slot === mySlot);
-    const theirs = answers.find(a => a.date === key && a.slot === theirSlot);
+    const mine = mineAll.find(a => a.date === key);
+    if (mine && !mine.saving) watchPartner(key);
+    const reply = theirs[key];
 
     $('today-date').textContent = niceDate(key);
     $('today-code').textContent = 'Code ' + room.code;
@@ -526,8 +565,8 @@
     $('q-kind').textContent = q.deep ? 'A deeper one' : 'Light one';
 
     $('v-compose').hidden = !!mine;
-    $('v-wait').hidden = !(mine && !theirs);
-    $('v-reveal').hidden = !(mine && theirs);
+    $('v-wait').hidden = !(mine && !reply);
+    $('v-reveal').hidden = !(mine && reply);
 
     if (!mine) {
       $('partner-hint').textContent = hasPartner
@@ -536,7 +575,7 @@
       $('answer-label').textContent = `Your answer, ${myName}`;
     }
 
-    if (mine && !theirs) {
+    if (mine && !reply) {
       $('wait-title').textContent = hasPartner ? `Sealed. ${partnerName} hasn't answered yet.` : 'Waiting for your partner to join.';
       $('wait-sub').textContent = hasPartner
         ? "You'll both see each other's answers as soon as they're in."
@@ -544,11 +583,11 @@
       $('my-answer').textContent = mine.text;
     }
 
-    if (mine && theirs) {
+    if (mine && reply) {
       $('rv-name-me').textContent = `${myName} (you)`;
       $('rv-me').textContent = mine.text;
       $('rv-name-them').textContent = partnerName;
-      $('rv-them').textContent = theirs.text;
+      $('rv-them').textContent = reply.text;
     }
   };
 
@@ -556,7 +595,7 @@
     if (!room) return;
     const today = todayKey();
     const byDate = {};
-    for (const a of answers) (byDate[a.date] ||= {})[a.slot] = a;
+    for (const a of [...mineAll, ...Object.values(theirs)]) (byDate[a.date] ||= {})[a.slot] = a;
     const keys = Object.keys(byDate)
       .filter(k => k < today && byDate[k].a && byDate[k].b)
       .sort().reverse()
@@ -603,11 +642,52 @@
   const enterRoom = (code, slot, nameA, nameB) => {
     room = { code, slot };
     names = { a: nameA || '', b: nameB || '' };
-    saveRoom(room);
     startSync();
     show('today');
     render();
   };
+
+  const firstName = () => (user?.displayName || '').trim().split(/\s+/)[0].slice(0, 20);
+
+  const goHome = () => {
+    room = null; names = { a: '', b: '' };
+    $('who-am-i').textContent = user.email ? `Signed in as ${user.email}` : 'Signed in';
+    $('name').value = $('name2').value = firstName();
+    show('home');
+  };
+
+  const rememberRoom = code => db.doc('users/' + user.uid).set({ code });
+
+  // Pick up where this account left off, on any device.
+  const restore = async () => {
+    try {
+      const me = await db.doc('users/' + user.uid).get();
+      if (me.exists) {
+        const code = me.data().code;
+        const snap = await db.doc('rooms/' + code).get();
+        const x = snap.exists ? snap.data() : null;
+        if (x && x.uidA === user.uid) return enterRoom(code, 'a', x.nameA, x.nameB);
+        if (x && x.uidB === user.uid) return enterRoom(code, 'b', x.nameA, x.nameB);
+      }
+      showOffline(false);
+      goHome();
+    } catch {
+      showOffline(true);
+    }
+  };
+
+  $('btn-signin').addEventListener('click', async () => {
+    $('err-signin').textContent = '';
+    if (!auth) { showOffline(true); return; }
+    try {
+      await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+    } catch (err) {
+      if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') return;
+      $('err-signin').textContent = "Couldn't sign in. If you opened this inside another app, open it in Chrome or Safari instead.";
+    }
+  });
+
+  document.querySelectorAll('[data-signout]').forEach(b => b.addEventListener('click', () => auth.signOut()));
 
   // Home / nav
   document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {
@@ -625,12 +705,11 @@
     const btn = $('btn-create');
     btn.disabled = true;
     try {
-      const d = await getDb();
       const code = makeCode();
-      await d.doc('rooms/' + code).set({ code, nameA: name, nameB: '', created: Date.now() });
+      await db.doc('rooms/' + code).set({ code, uidA: user.uid, nameA: name, uidB: '', nameB: '', created: Date.now() });
+      await rememberRoom(code);
       room = { code, slot: 'a' };
       names = { a: name, b: '' };
-      saveRoom(room);
       $('share-code').textContent = code;
       show('share');
       startSync();
@@ -663,19 +742,22 @@
     const btn = $('btn-join');
     btn.disabled = true;
     try {
-      const d = await getDb();
-      const ref = d.doc('rooms/' + code);
-      const snap = await ref.get();
+      const ref = db.doc('rooms/' + code);
+      let snap;
+      try { snap = await ref.get(); }
+      catch (err) {
+        if (err.code !== 'permission-denied') throw err;
+        $('err-join').textContent = 'That room already has two people in it.'; return;
+      }
       if (!snap.exists) { $('err-join').textContent = 'No room with that code. Check it and try again.'; return; }
       const data = snap.data();
-      let slot;
-      if (name === data.nameA) slot = 'a';
-      else if (data.nameB && name === data.nameB) slot = 'b';
-      else if (!data.nameB) { await ref.update({ nameB: name }); slot = 'b'; }
-      else { $('err-join').textContent = 'That room already has two people in it.'; return; }
-      const nameA = data.nameA, nameB = slot === 'b' ? name : data.nameB;
-      $('code').value = ''; $('name2').value = '';
-      enterRoom(code, slot, nameA, nameB);
+      let slot, nameB = data.nameB;
+      if (data.uidA === user.uid) slot = 'a';
+      else if (data.uidB === user.uid) slot = 'b';
+      else { await ref.update({ uidB: user.uid, nameB: name }); slot = 'b'; nameB = name; }
+      await rememberRoom(code);
+      $('code').value = '';
+      enterRoom(code, slot, data.nameA, nameB);
     } catch {
       $('err-join').textContent = "Couldn't join just now. Check your connection and try again.";
     } finally {
@@ -701,10 +783,9 @@
     btn.disabled = true;
     btn.textContent = 'Sending…';
     try {
-      const d = await getDb();
       const key = todayKey();
-      await d.doc(`rooms/${room.code}/answers/${key}-${room.slot}`).set({
-        date: key, slot: room.slot, name: names[room.slot] || '', text, at: Date.now()
+      await answerRef(key, room.slot).set({
+        uid: user.uid, date: key, slot: room.slot, name: names[room.slot] || '', text, at: Date.now()
       });
       answerEl.value = '';
       syncAnswerUI();
@@ -720,7 +801,7 @@
   $('tabs').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
     const t = b.dataset.tab;
     show(t);
-    if (t === 'past') renderPast(); else render();
+    if (t === 'past') loadPast(); else render();
   }));
 
   // Leave (two taps, no dialogs)
@@ -731,27 +812,32 @@
       leaveArmed = true;
       btn.textContent = 'Tap again to leave';
       clearTimeout(leaveTimer);
-      leaveTimer = setTimeout(() => { leaveArmed = false; btn.textContent = 'Leave room on this device'; }, 4000);
+      leaveTimer = setTimeout(() => { leaveArmed = false; btn.textContent = 'Leave room'; }, 4000);
       return;
     }
     clearTimeout(leaveTimer);
     leaveArmed = false;
-    btn.textContent = 'Leave room on this device';
-    stopSync();
-    clearRoom();
-    room = null; answers = []; names = { a: '', b: '' };
-    show('home');
+    btn.textContent = 'Leave room';
+    db.doc('users/' + user.uid).delete()
+      .then(() => { stopSync(); goHome(); })
+      .catch(() => toast("Couldn't leave just now. Try again."));
   });
 
+  // Catch the date rolling over when the page is reopened.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+
   // ---------- Boot ----------
-  const saved = loadRoom();
-  if (saved && saved.code && (saved.slot === 'a' || saved.slot === 'b')) {
-    room = saved;
-    startSync();
-    show('today');
-    render();
+  if (!auth) {
+    show('signin');
+    showOffline(true);
   } else {
-    show('home');
+    auth.onAuthStateChanged(u => {
+      stopSync();
+      user = u;
+      room = null;
+      $('answer').value = '';
+      if (u) restore(); else show('signin');
+    });
   }
 })();
 </script>
